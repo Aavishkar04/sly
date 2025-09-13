@@ -68,13 +68,8 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Trash2 } from "lucide-react";
-import { createClient } from "@supabase/supabase-js";
-
-// Create Supabase client
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-);
+import { supabase } from "../../src/lib/superbaseClient";
+import Image from "next/image";
 
 export default function ZoomImage({
   src,
@@ -91,24 +86,38 @@ export default function ZoomImage({
   const handleDelete = async () => {
     if (!storagePath) {
       console.error("No storagePath provided for deletion");
+      alert("Error: No file path provided for deletion");
       return;
     }
 
+    // Add confirmation dialog
+    
+
     setDeleting(true);
+    console.log("Attempting to delete:", storagePath);
 
-    const { error } = await supabase
-      .storage
-      .from("firstproject") // bucket name
-      .remove([storagePath]); // exact file path in the bucket
+    try {
+      const { error } = await supabase
+        .storage
+        .from("firstproject")
+        .remove([storagePath]);
 
-    setDeleting(false);
-
-    if (error) {
-      console.error("Error deleting file:", error);
-    } else {
-      console.log("File deleted:", storagePath);
-      if (onDeleted) onDeleted(storagePath);
-      setIsOpen(false);
+      if (error) {
+        console.error("Supabase delete error:", error);
+        alert("Failed to delete image. Please try again.");
+      } else {
+        console.log("Successfully deleted from Supabase:", storagePath);
+        // Call the parent callback to update UI
+        if (onDeleted) {
+          onDeleted(storagePath);
+        }
+        setIsOpen(false);
+      }
+    } catch (err) {
+      console.error("Unexpected error during deletion:", err);
+      alert("An unexpected error occurred. Please try again.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -120,7 +129,16 @@ export default function ZoomImage({
         className={`overflow-hidden rounded-lg cursor-pointer ${thumbClass}`}
         onClick={() => setIsOpen(true)}
       >
-        <img src={src} alt={alt} className="w-full h-full object-cover" />
+        <img 
+          src={src} 
+          alt={alt} 
+          className="w-full h-full object-cover"
+          onError={(e) => {
+            console.error("Image failed to load:", src);
+            e.target.style.display = 'none';
+          }}
+          onLoad={() => console.log("Image loaded successfully:", src)}
+        />
       </motion.div>
 
       {/* Zoom Modal */}
@@ -148,9 +166,17 @@ export default function ZoomImage({
               <button
                 onClick={handleDelete}
                 disabled={deleting}
-                className="absolute bottom-3 right-3 backdrop-blur-sm bg-white/30 p-2 rounded-full shadow hover:bg-red-500 hover:text-white transition"
+                className={`absolute bottom-3 right-3 backdrop-blur-sm p-2 rounded-full shadow transition ${
+                  deleting 
+                    ? 'bg-gray-400 cursor-not-allowed' 
+                    : 'bg-white/30 hover:bg-red-500 hover:text-white'
+                }`}
               >
-                <Trash2 size={20} />
+                {deleting ? (
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                ) : (
+                  <Trash2 size={20} />
+                )}
               </button>
             </motion.div>
           </motion.div>
